@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>斯特魯普大腦挑戰 - Stroop Challenge</title>
+    <!-- 使用 Tailwind CSS 進行外觀優化 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 html2canvas 用於截圖功能 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #ffffff;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; 
+            touch-action: manipulation;
+        }
+
+        .app-viewport {
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .stroop-word {
+            font-size: clamp(5rem, 25vw, 12rem);
+            font-weight: 900;
+            line-height: 1;
+            transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .feedback-animation {
+            animation: feedbackPop 0.4s ease-out;
+        }
+
+        @keyframes feedbackPop {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .btn-tap {
+            transition: all 0.1s ease;
+        }
+        .btn-tap:active {
+            transform: scale(0.92);
+            filter: brightness(0.9);
+        }
+
+        /* 截圖專用背景，確保截出來的圖有漂亮的底色 */
+        #screenshot-area {
+            background-color: white;
+            border-radius: 2rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-viewport">
+        
+        <!-- Start Screen -->
+        <div id="start-screen" class="absolute inset-0 z-50 flex flex-col items-center justify-center p-8 bg-slate-50">
+            <div class="max-w-md w-full space-y-12 text-center">
+                <div class="space-y-2">
+                    <h1 class="text-6xl font-black text-slate-900 tracking-tighter">STROOP</h1>
+                    <p class="text-xl text-slate-500 font-bold tracking-widest uppercase italic">Brain Speed Challenge</p>
+                </div>
+                
+                <div class="space-y-4">
+                    <button onclick="startGame('count-up')" class="w-full py-6 bg-indigo-600 text-white rounded-[2rem] text-2xl font-black shadow-2xl shadow-indigo-200 btn-tap">
+                        正計時模式
+                        <div class="text-sm font-normal opacity-70">完成 20 題挑戰</div>
+                    </button>
+                    
+                    <button onclick="startGame('count-down')" class="w-full py-6 bg-rose-600 text-white rounded-[2rem] text-2xl font-black shadow-2xl shadow-rose-200 btn-tap">
+                        倒計時模式
+                        <div class="text-sm font-normal opacity-70">30 秒限時挑戰</div>
+                    </button>
+                </div>
+
+                <div class="p-6 bg-white rounded-3xl border border-slate-200 shadow-sm text-left">
+                    <p class="text-slate-600 text-sm leading-relaxed font-medium">
+                        💡 <span class="text-slate-900 font-bold">遊戲規則：</span>不要管文字的意思，請點選文字「顏色」相對應的按鈕。
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Interface -->
+        <div id="game-screen" class="hidden h-full flex flex-col">
+            <div class="px-8 py-6 flex justify-between items-end">
+                <div class="flex flex-col">
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest" id="mode-label">Progress</span>
+                    <span id="progress-text" class="text-2xl font-black text-slate-800">0/20</span>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Time</span>
+                    <span id="timer-text" class="text-4xl font-black text-indigo-600 tabular-nums">0.0s</span>
+                </div>
+                <div class="flex flex-col items-end">
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Score</span>
+                    <span id="score-text" class="text-2xl font-black text-emerald-500">0</span>
+                </div>
+            </div>
+
+            <div class="flex-grow flex items-center justify-center p-4 text-center">
+                <div id="display-word" class="stroop-word"></div>
+            </div>
+
+            <div class="p-8 pb-12 bg-slate-50/80 backdrop-blur-md rounded-t-[3rem] border-t border-slate-100">
+                <div id="options-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-2xl mx-auto">
+                    <!-- Buttons generated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="hidden absolute inset-0 z-50 flex flex-col items-center justify-center p-8 bg-slate-100 overflow-y-auto">
+            <div class="max-w-sm w-full space-y-8 text-center">
+                
+                <!-- 被截圖的區域 -->
+                <div id="screenshot-area" class="p-8 space-y-6 shadow-xl">
+                    <div class="space-y-2">
+                        <div id="result-badge" class="inline-block px-4 py-1 bg-indigo-100 text-indigo-700 text-xs font-black rounded-full uppercase">Challenge Done</div>
+                        <h2 class="text-5xl font-black text-slate-900">成績統計</h2>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-slate-50 p-6 rounded-[2rem] border border-slate-100 text-center">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">正確題數</div>
+                            <div id="final-correct" class="text-4xl font-black text-emerald-500">0</div>
+                        </div>
+                        <div class="bg-slate-50 p-6 rounded-[2rem] border border-slate-100 text-center">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">正確率</div>
+                            <div id="final-accuracy" class="text-4xl font-black text-slate-800">0%</div>
+                        </div>
+                        <div id="row-total-time" class="col-span-2 bg-indigo-600 p-6 rounded-[2rem] text-white text-center">
+                            <div class="text-[10px] font-bold opacity-70 uppercase">總共耗時</div>
+                            <div id="final-total-time" class="text-5xl font-black">0.0s</div>
+                        </div>
+                        <div class="col-span-2 bg-slate-50 p-4 rounded-[1.5rem] text-center">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">平均反應速度</div>
+                            <div id="final-speed" class="text-xl font-black text-slate-800">0ms</div>
+                        </div>
+                    </div>
+                    
+                    <div class="pt-4 border-t border-slate-100">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Stroop Challenge • 🧠 大腦極限挑戰</p>
+                    </div>
+                </div>
+                
+                <!-- 功能按鈕區 -->
+                <div class="flex flex-col gap-3 w-full">
+                    <button onclick="captureAndCopy()" id="share-btn" class="w-full py-5 bg-slate-900 text-white font-bold rounded-2xl btn-tap flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        截圖並複製結果圖片
+                    </button>
+                    <button onclick="location.reload()" class="w-full py-4 text-slate-500 font-bold hover:text-slate-700 transition-colors">
+                        回主選單
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const COLORS = [
+            { name: '紅色', value: 'red', hex: '#ef4444' },
+            { name: '藍色', value: 'blue', hex: '#3b82f6' },
+            { name: '綠色', value: 'green', hex: '#22c55e' },
+            { name: '黃色', value: 'yellow', hex: '#eab308' },
+            { name: '紫色', value: 'purple', hex: '#a855f7' },
+            { name: '黑色', value: 'black', hex: '#1e293b' }
+        ];
+
+        let gameMode = 'count-up';
+        let currentRound = 0;
+        let correctAnswers = 0;
+        let totalTrials = 0;
+        let reactionTimes = [];
+        let roundStartTime = 0;
+        let gameStartTime = 0;
+        let timerInterval = null;
+
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const displayWord = document.getElementById('display-word');
+        const optionsGrid = document.getElementById('options-grid');
+        const timerText = document.getElementById('timer-text');
+        const progressText = document.getElementById('progress-text');
+        const scoreText = document.getElementById('score-text');
+
+        function initOptions() {
+            optionsGrid.innerHTML = '';
+            COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                btn.className = 'py-5 bg-white text-slate-800 text-xl font-black rounded-3xl border-2 border-slate-100 shadow-sm btn-tap hover:border-indigo-500';
+                btn.textContent = color.name;
+                btn.onclick = () => handleChoice(color.value);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        function startGame(mode) {
+            gameMode = mode;
+            currentRound = 0;
+            correctAnswers = 0;
+            totalTrials = 0;
+            reactionTimes = [];
+            
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            
+            initOptions();
+            
+            const modeLabel = document.getElementById('mode-label');
+            if (gameMode === 'count-up') {
+                modeLabel.textContent = 'Progress';
+                timerText.className = 'text-4xl font-black text-indigo-600 tabular-nums';
+            } else {
+                modeLabel.textContent = 'Unlimited';
+                progressText.textContent = 'INF';
+                timerText.className = 'text-4xl font-black text-rose-600 tabular-nums';
+            }
+
+            gameStartTime = performance.now();
+            timerInterval = setInterval(updateTimer, 50);
+            nextRound();
+        }
+
+        function updateTimer() {
+            const now = performance.now();
+            if (gameMode === 'count-up') {
+                const elapsed = (now - gameStartTime) / 1000;
+                timerText.textContent = `${elapsed.toFixed(1)}s`;
+            } else {
+                const remaining = 30 - (now - gameStartTime) / 1000;
+                if (remaining <= 0) {
+                    timerText.textContent = `0.0s`;
+                    endGame();
+                    return;
+                }
+                timerText.textContent = `${remaining.toFixed(1)}s`;
+            }
+        }
+
+        function nextRound() {
+            if (gameMode === 'count-up' && currentRound >= 20) {
+                endGame();
+                return;
+            }
+
+            currentRound++;
+            if (gameMode === 'count-up') progressText.textContent = `${currentRound}/20`;
+            scoreText.textContent = correctAnswers;
+
+            const wordIdx = Math.floor(Math.random() * COLORS.length);
+            let colorIdx;
+            if (Math.random() < 0.85) {
+                do { colorIdx = Math.floor(Math.random() * COLORS.length); } while (colorIdx === wordIdx);
+            } else {
+                colorIdx = wordIdx;
+            }
+
+            displayWord.textContent = COLORS[wordIdx].name.replace('色', '');
+            displayWord.style.color = COLORS[colorIdx].hex;
+            displayWord.dataset.answer = COLORS[colorIdx].value;
+
+            roundStartTime = performance.now();
+            displayWord.classList.remove('feedback-animation');
+            void displayWord.offsetWidth;
+            displayWord.classList.add('feedback-animation');
+        }
+
+        function handleChoice(val) {
+            if (!timerInterval) return;
+            const now = performance.now();
+            totalTrials++;
+            
+            if (val === displayWord.dataset.answer) {
+                correctAnswers++;
+                reactionTimes.push(now - roundStartTime);
+                showToast('Correct!', 'bg-emerald-500');
+            } else {
+                showToast('Wrong!', 'bg-rose-500');
+            }
+            nextRound();
+        }
+
+        function showToast(txt, cls) {
+            const t = document.createElement('div');
+            t.className = `fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${cls} text-white font-black px-10 py-4 rounded-[2rem] shadow-2xl z-[100] feedback-animation`;
+            t.textContent = txt;
+            document.body.appendChild(t);
+            setTimeout(() => t.remove(), 400);
+        }
+
+        function endGame() {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            const totalElapsed = (performance.now() - gameStartTime) / 1000;
+
+            gameScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+
+            const acc = totalTrials > 0 ? Math.round((correctAnswers / totalTrials) * 100) : 0;
+            const speed = reactionTimes.length > 0 ? Math.round(reactionTimes.reduce((a,b)=>a+b,0)/reactionTimes.length) : 0;
+
+            document.getElementById('final-correct').textContent = correctAnswers;
+            document.getElementById('final-accuracy').textContent = `${acc}%`;
+            document.getElementById('final-speed').textContent = `${speed}ms`;
+            
+            const badge = document.getElementById('result-badge');
+            const rowTime = document.getElementById('row-total-time');
+            
+            if (gameMode === 'count-up') {
+                badge.textContent = '正計時完賽';
+                rowTime.classList.remove('hidden');
+                document.getElementById('final-total-time').textContent = `${totalElapsed.toFixed(1)}s`;
+            } else {
+                badge.textContent = '限時 30 秒挑戰完賽';
+                rowTime.classList.add('hidden');
+            }
+        }
+
+        async function captureAndCopy() {
+            const btn = document.getElementById('share-btn');
+            const originalContent = btn.innerHTML;
+            
+            try {
+                btn.innerHTML = '<span class="animate-spin mr-2">⏳</span> 生成圖片中...';
+                btn.disabled = true;
+
+                const area = document.getElementById('screenshot-area');
+                
+                // 使用 html2canvas 渲染元素
+                const canvas = await html2canvas(area, {
+                    backgroundColor: null,
+                    scale: 2, // 提高解析度讓圖片更清晰
+                    logging: false,
+                    useCORS: true
+                });
+
+                // 將畫布轉為 Blob 格式
+                canvas.toBlob(async (blob) => {
+                    if (!blob) throw new Error('圖片生成失敗');
+
+                    // 使用 Clipboard API 複製圖片
+                    const item = new ClipboardItem({ 'image/png': blob });
+                    await navigator.clipboard.write([item]);
+
+                    btn.innerHTML = '✅ 圖片已複製到剪貼簿！';
+                    btn.classList.replace('bg-slate-900', 'bg-emerald-600');
+                    
+                    setTimeout(() => {
+                        btn.innerHTML = originalContent;
+                        btn.classList.replace('bg-emerald-600', 'bg-slate-900');
+                        btn.disabled = false;
+                    }, 3000);
+                }, 'image/png');
+
+            } catch (err) {
+                console.error(err);
+                btn.innerHTML = '❌ 複製失敗，請嘗試手動截圖';
+                btn.classList.replace('bg-slate-900', 'bg-rose-600');
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalContent;
+                    btn.classList.replace('bg-rose-600', 'bg-slate-900');
+                    btn.disabled = false;
+                }, 3000);
+            }
+        }
+    </script>
+</body>
+</html>
